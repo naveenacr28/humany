@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>humany — Chatbot</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg: #0b0f14; --panel:#0f141a; --card:#10161d; --text:#e8eef5; --muted:#93a4b4; --accent:#7c5cff;
+      --border:#1b2430; --chip:#101827;
+    }
+    :root.light{
+      --bg:#f6f7fb; --panel:#ffffff; --card:#f1f5f9; --text:#0b172a; --muted:#475569; --accent:#6b5cff;
+      --border:#e2e8f0; --chip:#eef2f7;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    /* Layout */
+    .app{display:flex;height:100vh;overflow:hidden}
+    /* Sidebar */
+    .sidebar{
+      width:300px;
+      background:var(--panel);
+      border-right:1px solid var(--border);
+      position:fixed;
+      left:0; top:0; bottom:0;
+      transform:translateX(-310px);
+      transition:transform .28s cubic-bezier(.2,.9,.2,1), box-shadow .28s;
+      z-index:80;
+      display:flex;
+      flex-direction:column;
+    }
+    .sidebar.open{transform:translateX(0);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+    .sidebar .brand{display:flex;align-items:center;gap:12px;padding:18px;border-bottom:1px solid var(--border)}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#00e5ff);box-shadow:0 8px 26px rgba(124,92,255,.28)}
+    .brand h1{font-size:18px;margin:0}
+    .controls{padding:14px;display:grid;gap:10px}
+    .btn{padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-weight:600}
+    .btn.full{width:100%}
+    .small-row{display:flex;gap:8px}
+    .section-title{padding:10px 14px;color:var(--muted);text-transform:uppercase;font-size:12px}
+    .history{padding:12px;overflow:auto;flex:1}
+    .history-item{padding:10px;border-radius:10px;background:var(--card);margin-bottom:8px;cursor:pointer;border:1px solid var(--border)}
+    .history-item:hover{filter:brightness(1.04)}
+    .switch{width:46px;height:26px;border-radius:999px;background:var(--chip);border:1px solid var(--border);position:relative;cursor:pointer}
+    .switch:before{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:var(--panel);transition:.2s}
+    .switch.on{background:var(--accent)}
+    .switch.on:before{left:24px;background:#fff}
+    /* Main area */
+    .main{
+      flex:1;
+      margin-left:0;
+      transition:margin-left .28s cubic-bezier(.2,.9,.2,1), transform .28s cubic-bezier(.2,.9,.2,1);
+      min-width:0;
+      display:flex;
+      flex-direction:column;
+      height:100vh;
+    }
+    .main.shifted{margin-left:300px; transform:scale(.985)}
+    /* Topbar */
+    .topbar{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);background:var(--panel);flex-shrink:0}
+    .menuBtn{background:transparent;border:none;color:var(--text);font-size:20px;cursor:pointer;padding:6px;border-radius:8px}
+    .topTitle{font-weight:700}
+    .topActions{margin-left:auto;display:flex;gap:8px;align-items:center}
+    .topActions .btn.ghost{background:transparent;border:1px solid var(--border)}
+    /* Chat */
+    .chat{flex:1;overflow:auto;padding:22px;display:grid;gap:12px;background:transparent;min-width:0}
+    .card{background:var(--card);border-radius:14px;padding:12px;border:1px solid var(--border)}
+    .msg{display:flex;gap:12px;align-items:flex-start}
+    .avatar{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--chip);font-weight:700}
+    .role-user .avatar{background:linear-gradient(135deg,#00e5ff,#4ade80);color:#001018}
+    .role-assistant .avatar{background:linear-gradient(135deg,var(--accent),#00e5ff);color:#001018}
+    .bubble{flex:1;min-width:0}
+    .bubble header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+    .bubble h4{margin:0;font-size:13px}
+    .tools{margin-left:auto;display:flex;gap:8px}
+    .icon-btn{padding:6px;border-radius:10px;border:1px solid var(--border);background:transparent;cursor:pointer}
+    .content{white-space:pre-wrap;line-height:1.55}
+    .meta{font-size:11px;color:var(--muted);margin-top:8px}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .chip{padding:8px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--border);cursor:pointer}
+    /* composer */
+    .composer{border-top:1px solid var(--border);padding:12px;background:var(--panel);display:grid;gap:10px;flex-shrink:0}
+    .compose-row{display:flex;gap:10px;align-items:flex-end}
+    textarea.input{flex:1;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);min-height:64px;resize:none;font-size:14px}
+    .compose-actions{display:flex;justify-content:space-between;align-items:center}
+    .left-actions, .right-actions{display:flex;gap:8px;align-items:center}
+    .hidden{display:none !important}
+    .typing{display:inline-block}
+    .dot{width:6px;height:6px;border-radius:999px;background:var(--muted);display:inline-block;margin:0 2px;animation:b 1.2s infinite}
+    .dot:nth-child(2){animation-delay:.12s}.dot:nth-child(3){animation-delay:.24s}
+    @keyframes b{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+    /* markdown rendering */
+    .md h1{font-size:1.2rem;margin:8px 0}
+    .md h2{font-size:1.05rem;margin:6px 0}
+    .md p{margin:6px 0}
+    .md code{background:#0f1720;color:#9ef;padding:2px 6px;border-radius:6px}
+    .md pre{background:#071020;color:#9ef;padding:8px;border-radius:8px;overflow:auto}
+    .light .md pre{background:#f3f4f6;color:#111}
+    /* responsive */
+    @media (max-width:960px){
+      .sidebar{width:260px}
+      .main.shifted{margin-left:260px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-hidden="true">
+      <div>
+        <div class="brand">
+          <div class="logo" aria-hidden="true"></div>
+          <h1>humany</h1>
+        </div>
+        <div class="controls">
+          <button class="btn full" id="newChatBtn">➕ New chat</button>
+          <button class="btn full" id="clearAllBtn">🗑️ Delete history</button>
+          <div class="small-row">
+            <button class="btn full" id="exportTxtBtn">⬇️ Export TXT</button>
+            <button class="btn full" id="exportJsonBtn">⬇️ Export JSON</button>
+          </div>
+        </div>
+        <div class="sep"></div>
+        <div class="section-title">Settings</div>
+        <div class="settings">
+          <div class="row" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px">
+            <div>Dark mode</div>
+            <!-- clickable switch element -->
+            <div id="themeSwitch" class="switch" role="switch" aria-checked="false" title="Toggle dark/light"></div>
+          </div>
+          <div class="row" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px">
+            <div>Auto voice output</div>
+            <div id="ttsSwitch" class="switch" role="switch" aria-checked="false" title="Speak responses"></div>
+          </div>
+        </div>
+        <div class="sep"></div>
+        <div class="section-title">History</div>
+        <div class="history" id="historyList" role="list"></div>
+      </div>
+    </aside>
+    <!-- Main -->
+    <main class="main" id="main">
+      <div class="topbar">
+        <button class="menuBtn" id="menuBtn" aria-label="Open sidebar">☰</button>
+        <div class="topTitle">humany</div>
+        <div class="topActions" role="toolbar" aria-label="Shortcuts">
+          <button class="btn ghost" id="newChatBtnTop" title="New chat">➕ New</button>
+          <button class="btn ghost" id="exportTxtBtnTop" title="Export TXT">⬇️ TXT</button>
+          <button class="btn ghost" id="exportJsonBtnTop" title="Export JSON">⬇️ JSON</button>
+          <!-- top-right theme toggle (fixed behavior) -->
+          <button class="btn ghost" id="themeToggleTop" title="Toggle theme">🌙</button>
+        </div>
+      </div>
+      <div class="chat" id="chat" role="log" aria-live="polite"></div>
+      <div class="composer card" role="region" aria-label="Message composer">
+        <div class="compose-row">
+          <textarea class="input" id="prompt" placeholder="Type a message... (Shift+Enter for newline)"></textarea>
+        </div>
+        <div class="compose-actions">
+          <div class="left-actions">
+            <label class="btn" for="fileInput">📎 Upload PDF/TXT</label>
+            <input id="fileInput" type="file" accept=".pdf,.txt" class="hidden" />
+            <button class="btn" id="micStart">🎤</button>
+            <button class="btn" id="micStop" disabled>⏹️</button>
+          </div>
+          <div class="right-actions">
+            <button class="btn" id="sendBtn">➤ Send</button>
+          </div>
+        </div>
+        <div id="suggestions" class="chips" aria-label="Suggestions"></div>
+      </div>
+    </main>
+  </div>
+  <!-- Template -->
+  <template id="msgTpl">
+    <div class="card msg role-{{ROLE}}">
+      <div class="avatar">{{AV}}</div>
+      <div class="bubble">
+        <header>
+          <h4>{{NAME}}</h4>
+          <div class="tools">
+            <button class="icon-btn copyBtn" title="Copy">📋</button>
+            <button class="icon-btn editBtn {{EDITABLE}}" title="Edit & resend">✏️</button>
+            <button class="icon-btn delBtn" title="Delete">🗑️</button>
+          </div>
+        </header>
+        <div class="content md">{{TEXT}}</div>
+        <div class="meta">{{TIME}}</div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    /********************
+     * Hardcoded config
+     ********************/
+    const API_BASE = "https://chat.ivislabs.in/api/chat/completions";
+    const API_KEY  = "sk-bf725748416143d88b7ea444d68f0c90";
+    const MODEL    = "llama3.2-vision:latest";
+    const INTERNAL_SYSTEM_PROMPT = "You are humany, a concise friendly assistant. Provide helpful answers and 3 short follow-up suggestions in JSON under 'suggestions'.";
+    
+    /********************
+     * PDF.js Loading with Multiple Fallbacks
+     ********************/
+    let pdfLibLoaded = false;
+    let pdfLibError = null;
+    
+    // Function to load PDF.js dynamically
+    function loadPdfJs() {
+      return new Promise((resolve, reject) => {
+        // Check if already loaded
+        if (window.pdfjsLib) {
+          pdfLibLoaded = true;
+          // Configure worker
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+          resolve();
+          return;
+        }
+        
+        // Create script element
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js';
+        script.onload = () => {
+          if (window.pdfjsLib) {
+            pdfLibLoaded = true;
+            // Configure worker
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+            console.log('PDF.js loaded successfully');
+            resolve();
+          } else {
+            reject(new Error('PDF.js failed to load'));
+          }
+        };
+        script.onerror = () => {
+          // Try fallback CDN
+          console.warn('Primary PDF.js CDN failed, trying fallback...');
+          const fallbackScript = document.createElement('script');
+          fallbackScript.src = 'https://unpkg.com/pdfjs-dist@2.16.105/build/pdf.min.js';
+          fallbackScript.onload = () => {
+            if (window.pdfjsLib) {
+              pdfLibLoaded = true;
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@2.16.105/build/pdf.worker.min.js';
+              console.log('PDF.js loaded from fallback CDN');
+              resolve();
+            } else {
+              reject(new Error('PDF.js fallback also failed'));
+            }
+          };
+          fallbackScript.onerror = () => {
+            reject(new Error('All PDF.js CDNs failed to load'));
+          };
+          document.head.appendChild(fallbackScript);
+        };
+        document.head.appendChild(script);
+      });
+    }
+    
+    // Initialize PDF.js loading
+    loadPdfJs().catch(error => {
+      console.error('Failed to load PDF.js:', error);
+      pdfLibError = error.message;
+    });
+    
+    /********************
+     * State & elements
+     ********************/
+    const el = id => document.getElementById(id);
+    const sidebar = el('sidebar');
+    const menuBtn = el('menuBtn');
+    const main = el('main');
+    const chatEl = el('chat');
+    const promptEl = el('prompt');
+    const suggEl = el('suggestions');
+    const historyListEl = el('historyList');
+    const themeToggleTop = el('themeToggleTop');
+    const themeSwitch = el('themeSwitch');
+    const ttsSwitch = el('ttsSwitch');
+    let messages = []; // conversation messages {role, content, ts}
+    let savedConversations = []; // array of conversations
+    let recognition = null;
+    const cfg = {
+      theme: localStorage.getItem('humany_theme') || 'dark',
+      tts: JSON.parse(localStorage.getItem('humany_tts') || 'false')
+    };
+    
+    // apply theme at load
+    function applyThemeFromCfg(){
+      if(cfg.theme === 'light'){
+        document.documentElement.classList.add('light');
+        // For sidebar "Dark mode" switch: OFF when in light mode
+        themeSwitch.classList.remove('on');
+        themeSwitch.setAttribute('aria-checked', 'false');
+        themeToggleTop.textContent = '☀️';
+      } else {
+        document.documentElement.classList.remove('light');
+        // For sidebar "Dark mode" switch: ON when in dark mode
+        themeSwitch.classList.add('on');
+        themeSwitch.setAttribute('aria-checked', 'true');
+        themeToggleTop.textContent = '🌙';
+      }
+    }
+    applyThemeFromCfg();
+    
+    // apply tts cfg
+    if(cfg.tts){ ttsSwitch.classList.add('on'); ttsSwitch.setAttribute('aria-checked','true'); }
+    else { ttsSwitch.classList.remove('on'); ttsSwitch.setAttribute('aria-checked','false'); }
+    
+    /********************
+     * Helpers
+     ********************/
+    function tpl(t,d){ return t.replace(/{{(\w+)}}/g,(_,k)=>d[k] ?? ''); }
+    function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+    
+    /********************
+     * Markdown renderer (simple)
+     ********************/
+    function renderMarkdown(md){
+      if(md === null || md === undefined) return '';
+      let s = escapeHtml(String(md));
+      s = s.replace(/```([\s\S]*?)```/g, (m, code) => `<pre><code>${code.replace(/&/g,'&amp;')}</code></pre>`);
+      s = s.replace(/`([^`]+)`/g, (m,c) => `<code>${c.replace(/&/g,'&amp;')}</code>`);
+      s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/(^|[^\*])\*([^\*][\s\S]*?)\*([^\*]|$)/g, (m,a,b,c)=> `${a}<em>${b}</em>${c}`);
+      s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+      s = s.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+      s = s.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      s = s.replace(/\n{2,}/g, '</p><p>');
+      s = '<p>' + s + '</p>';
+      s = s.replace(/<p>\s*<\/p>/g, '');
+      return s;
+    }
+    
+    /********************
+     * Output cleaning
+     ********************/
+    function cleanModelOutput(raw){
+      if(!raw) return '';
+      let out = String(raw).trim();
+      try{
+        const parsed = JSON.parse(out);
+        if(parsed && typeof parsed === 'object') {
+          return parsed.answer ? String(parsed.answer).trim() : String(out);
+        }
+      }catch(e){}
+      const jsonMatch = out.match(/\{[\s\S]*\}/);
+      if(jsonMatch){
+        try{
+          const inside = JSON.parse(jsonMatch[0]);
+          if(inside && inside.answer) return String(inside.answer).trim();
+        }catch(e){}
+      }
+      out = out.replace(/^```+/, '').replace(/```+$/, '').trim();
+      if(/^\{[\s\S]*\}$/.test(out)){ out = out.replace(/^\{/, '').replace(/\}$/, '').trim(); }
+      out = out.replace(/<\/?[^>]+(>|$)/g, '');
+      out = out.replace(/^[\[\]\{\}]+/, '').replace(/[\[\]\{\}]+$/, '').trim();
+      return out;
+    }
+    
+    /********************
+     * Render messages
+     ********************/
+    function addMessage(role, content, save=true, ts=null){
+      const data = { role, content, ts: ts || Date.now() };
+      if(save) messages.push(data);
+      const cleaned = role === 'assistant' ? cleanModelOutput(content) : content;
+      const html = tpl(el('msgTpl').innerHTML, {
+        ROLE: role,
+        AV: role === 'user' ? '🧑' : '🤖',
+        NAME: role === 'user' ? 'You' : 'humany',
+        TEXT: renderMarkdown(cleaned),
+        TIME: new Date(data.ts).toLocaleTimeString(),
+        EDITABLE: role === 'user' ? '' : 'hidden'
+      });
+      const wrap = document.createElement('div'); wrap.innerHTML = html;
+      const node = wrap.firstElementChild;
+      chatEl.appendChild(node);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      attachMsgHandlers(node, data, cleaned);
+      if(save) saveHistory();
+      return node;
+    }
+    
+    function attachMsgHandlers(node, data, plainTextForCopy){
+      const copyBtn = node.querySelector('.copyBtn');
+      if(copyBtn) copyBtn.onclick = () => navigator.clipboard.writeText(plainTextForCopy ?? data.content);
+      const delBtn = node.querySelector('.delBtn');
+      if(delBtn) delBtn.onclick = () => {
+        node.remove();
+        messages = messages.filter(m => m.ts !== data.ts);
+        saveHistory();
+      };
+      const editBtn = node.querySelector('.editBtn');
+      if(editBtn){
+        editBtn.onclick = () => {
+          promptEl.value = data.content;
+          const idx = messages.findIndex(m => m.ts === data.ts);
+          if(idx >= 0){
+            messages = messages.slice(0, idx+1);
+            let s = node.nextElementSibling;
+            while(s){ const nxt = s.nextElementSibling; s.remove(); s = nxt; }
+            saveHistory();
+          }
+          promptEl.focus();
+        }
+      }
+    }
+    
+    function addTyping(){
+      const node = document.createElement('div');
+      node.className = 'card msg role-assistant';
+      node.innerHTML = `
+        <div class="avatar">🤖</div>
+        <div class="bubble">
+          <header><h4>humany</h4></header>
+          <div class="content"><span class="typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span> typing...</div>
+          <div class="meta">${new Date().toLocaleTimeString()}</div>
+        </div>`;
+      chatEl.appendChild(node);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return node;
+    }
+    
+    function replaceTyping(node, text){
+      const contentEl = node.querySelector('.content');
+      contentEl.innerHTML = renderMarkdown(cleanModelOutput(text));
+      addCopyButton(node, cleanModelOutput(text));
+    }
+    
+    function addCopyButton(node, text){
+      const tools = node.querySelector('.tools') || (() => { const h = node.querySelector('header'); const d = document.createElement('div'); d.className='tools'; h.appendChild(d); return d; })();
+      if(!node.querySelector('.copyBtn')){
+        const b = document.createElement('button');
+        b.className = 'icon-btn copyBtn';
+        b.title = 'Copy';
+        b.textContent = '📋';
+        b.onclick = () => navigator.clipboard.writeText(text);
+        tools.appendChild(b);
+      }
+    }
+    
+    /********************
+     * Speech (STT & TTS)
+     ********************/
+    function startSTT(){
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!SR){ alert('SpeechRecognition not supported in this browser'); return; }
+      recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.continuous = false; recognition.interimResults = false;
+      el('micStart').disabled = true; el('micStop').disabled = false;
+      recognition.onresult = e => { promptEl.value = e.results[0][0].transcript; };
+      recognition.onend = () => { el('micStart').disabled = false; el('micStop').disabled = true; };
+      recognition.start();
+    }
+    
+    function stopSTT(){ if(recognition){ recognition.stop(); recognition = null; el('micStart').disabled = false; el('micStop').disabled = true; } }
+    
+    function speak(text){
+      if(!('speechSynthesis' in window) || !cfg.tts) return;
+      try{
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US'; u.rate = 1; u.pitch = 1;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      }catch(e){ console.warn('TTS error', e); }
+    }
+    
+    /********************
+     * File upload (PDF/TXT) - IMPROVED VERSION
+     ********************/
+    el('fileInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files[0]; 
+      if(!file) return;
+      
+      // Clear the file input for re-uploads
+      ev.target.value = '';
+      
+      addMessage('user', `Uploaded file: ${file.name} (${Math.round(file.size/1024)}KB). Analyzing content...`);
+      let text = '';
+      
+      if(file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt')){
+        try {
+          text = await file.text();
+          console.log(`TXT file loaded: ${text.length} characters`);
+        } catch(err) {
+          console.error('TXT reading error:', err);
+          addMessage('assistant', 'Error reading TXT file. Please ensure the file is not corrupted.');
+          return;
+        }
+      } else if(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')){
+        // Wait for PDF.js to load if needed
+        if (!pdfLibLoaded && !pdfLibError) {
+          const typingNode = addTyping();
+          replaceTyping(typingNode, 'Loading PDF library, please wait...');
+          
+          // Wait up to 10 seconds for PDF.js to load
+          let attempts = 0;
+          while (!pdfLibLoaded && !pdfLibError && attempts < 100) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            attempts++;
+          }
+          typingNode.remove();
+        }
+        
+        if (pdfLibError) {
+          addMessage('assistant', `PDF library failed to load: ${pdfLibError}. Please try refreshing the page or use a TXT file instead.`);
+          return;
+        }
+        
+        if (!pdfLibLoaded || !window.pdfjsLib) {
+          addMessage('assistant', 'PDF library is still loading. Please wait a moment and try again, or refresh the page.');
+          return;
+        }
+        
+        try{
+          console.log('Starting PDF processing...');
+          const arrayBuffer = await file.arrayBuffer();
+          console.log('PDF file read into memory');
+          
+          // Load the PDF document
+          const loadingTask = window.pdfjsLib.getDocument({
+            data: arrayBuffer,
+            verbosity: 0 // Reduce console output
+          });
+          
+          const pdf = await loadingTask.promise;
+          console.log(`PDF loaded successfully. Pages: ${pdf.numPages}`);
+          
+          // Extract text from pages (limit to first 15 pages for performance)
+          const maxPages = Math.min(pdf.numPages, 15);
+          let pageTexts = [];
+          
+          for(let pageNum = 1; pageNum <= maxPages; pageNum++){
+            try {
+              const page = await pdf.getPage(pageNum);
+              const textContent = await page.getTextContent();
+              const pageText = textContent.items.map(item => {
+                if (item.str && typeof item.str === 'string') {
+                  return item.str;
+                }
+                return '';
+              }).filter(str => str.trim().length > 0).join(' ');
+              
+              if(pageText.trim().length > 0) {
+                pageTexts.push(`--- Page ${pageNum} ---\n${pageText.trim()}`);
+                console.log(`Page ${pageNum} processed: ${pageText.length} characters`);
+              }
+            } catch(pageErr) {
+              console.warn(`Error processing page ${pageNum}:`, pageErr);
+              pageTexts.push(`--- Page ${pageNum} ---\n[Error reading this page: ${pageErr.message}]`);
+            }
+          }
+          
+          text = pageTexts.join('\n\n');
+          
+          if(text.trim().length === 0) {
+            addMessage('assistant', 'No readable text found in the PDF. This might be a scanned document (image-based PDF) or the PDF might be corrupted. Try converting it to text first.');
+            return;
+          }
+          
+          console.log(`PDF text extraction complete: ${text.length} total characters`);
+          
+        }catch(err){
+          console.error('PDF parsing error:', err);
+          let errorMsg = 'Failed to process PDF file. ';
+          
+          if(err.name === 'InvalidPDFException') {
+            errorMsg += 'The file appears to be corrupted or not a valid PDF.';
+          } else if(err.name === 'MissingPDFException') {
+            errorMsg += 'The PDF file appears to be empty.';
+          } else if(err.name === 'UnexpectedResponseException') {
+            errorMsg += 'Unable to load the PDF data.';
+          } else if(err.message && err.message.includes('network')) {
+            errorMsg += 'Network error while processing PDF.';
+          } else {
+            errorMsg += `Error: ${err.message || 'Unknown error'}. Try converting the PDF to TXT format.`;
+          }
+          
+          addMessage('assistant', errorMsg);
+          return;
+        }
+      } else {
+        addMessage('assistant', `Unsupported file type: ${file.type || 'unknown'}. Please upload a PDF or TXT file.`);
+        return;
+      }
+      
+      // Process the extracted text
+      if(!text || text.trim().length === 0) {
+        addMessage('assistant', 'No text content found in the file.');
+        return;
+      }
+      
+      saveHistory();
+      const typingNode = addTyping();
+      
+      try{
+        // Truncate very long texts to avoid API limits
+        const maxLength = 12000;
+        let processedText = text.trim();
+        
+        if (processedText.length > maxLength) {
+          processedText = processedText.substring(0, maxLength) + '\n\n[Content truncated due to length. Full document analysis may require splitting into smaller parts.]';
+        }
+        
+        const prompt = `Please analyze and summarize this document. Provide the key points, main topics, and important information in a clear, structured format:\n\n${processedText}`;
+        
+        const { answer, suggestions } = await callAPI(prompt, true);
+        
+        replaceTyping(typingNode, answer);
+        messages.push({ role:'assistant', content: answer, ts: Date.now() });
+        saveHistory();
+        renderSuggestions(suggestions || []);
+        
+        if(cfg.tts) speak(answer);
+        
+        console.log('File processing completed successfully');
+        
+      }catch(err){
+        console.error('API error:', err);
+        replaceTyping(typingNode, 'Error processing file content: ' + (err.message || 'Unknown error occurred'));
+      }
+    });
+    
+    /********************
+     * API call
+     ********************/
+    async function callAPI(userText, forFile=false){
+      const bodyMessages = [];
+      bodyMessages.push({ role:'system', content: INTERNAL_SYSTEM_PROMPT });
+      const historySlice = messages.slice(-12);
+      for(const m of historySlice) if(m.role && m.content) bodyMessages.push({ role: m.role, content: m.content });
+      bodyMessages.push({ role:'user', content: userText });
+      bodyMessages.push({ role:'user', content: 'Return a JSON object exactly like: {"answer":"...","suggestions":["...","...","..."]}. Keep answer < 400 words.' });
+      const payload = { model: MODEL, messages: bodyMessages, temperature: 0.7, max_tokens: 1000 };
+      const res = await fetch(API_BASE, {
+        method: 'POST',
+        headers: { 'Content-Type':'application/json', 'Authorization': `Bearer ${API_KEY}` },
+        body: JSON.stringify(payload)
+      });
+      if(!res.ok){
+        const text = await res.text().catch(()=>'');
+        throw new Error(`API error ${res.status} ${res.statusText} — ${text.slice(0,1000)}`);
+      }
+      const data = await res.json();
+      const raw = data?.choices?.[0]?.message?.content ?? JSON.stringify(data);
+      try{
+        const parsed = JSON.parse(raw);
+        return { answer: parsed.answer || raw, suggestions: parsed.suggestions || [] };
+      }catch(e){
+        const match = raw.match(/\{[\s\S]*\}/);
+        if(match){
+          try{ const p = JSON.parse(match[0]); return { answer: p.answer || raw, suggestions: p.suggestions || [] }; }catch(e){}
+        }
+        return { answer: raw, suggestions: [] };
+      }
+    }
+    
+    /********************
+     * Suggestions UI
+     ********************/
+    function renderSuggestions(list){
+      suggEl.innerHTML = '';
+      if(!list || !list.length) return;
+      for(const s of list.slice(0,3)){
+        const b = document.createElement('button');
+        b.className = 'chip';
+        b.textContent = s;
+        b.onclick = () => { promptEl.value = s; promptEl.focus(); };
+        suggEl.appendChild(b);
+      }
+    }
+    
+    /********************
+     * Send logic
+     ********************/
+    el('sendBtn').onclick = onSend;
+    promptEl.addEventListener('keydown', (e) => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); onSend(); }});
+    
+    async function onSend(){
+      const userText = promptEl.value.trim();
+      if(!userText) return;
+      addMessage('user', userText);
+      saveHistory();
+      promptEl.value = '';
+      const typingNode = addTyping();
+      try{
+        const { answer, suggestions } = await callAPI(userText);
+        replaceTyping(typingNode, answer);
+        messages.push({ role:'assistant', content: answer, ts: Date.now() });
+        saveHistory();
+        renderSuggestions(suggestions || []);
+        if(cfg.tts) speak(answer);
+      }catch(err){
+        replaceTyping(typingNode, 'Error: ' + (err.message || err));
+      }
+    }
+    
+    /********************
+     * History & persistence
+     ********************/
+    function saveHistory(){ localStorage.setItem('humany_history_v1', JSON.stringify(messages)); localStorage.setItem('humany_convos_v1', JSON.stringify(savedConversations)); }
+    
+    function loadHistory(){
+      const raw = localStorage.getItem('humany_history_v1');
+      const convs = localStorage.getItem('humany_convos_v1');
+      if(convs) savedConversations = JSON.parse(convs);
+      if(raw){
+        messages = JSON.parse(raw);
+        chatEl.innerHTML = '';
+        for(const m of messages) addMessage(m.role, m.content, false, m.ts);
+      } else {
+        chatEl.innerHTML = `<div class="card empty">👋 Welcome to <b>humany</b> — start a conversation or upload a file.</div>`;
+      }
+      renderSavedConversations();
+    }
+    
+    function renderSavedConversations(){
+      historyListEl.innerHTML = '';
+      savedConversations.slice().reverse().forEach((conv, idx) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'history-item';
+        const title = conv[0] && conv[0].content ? conv[0].content.slice(0,60) : `Conversation ${savedConversations.length - idx}`;
+        wrapper.textContent = title + (conv.length > 1 ? ` (${conv.length} msgs)` : '');
+        wrapper.onclick = () => {
+          chatEl.innerHTML = '';
+          messages = conv.slice();
+          for(const m of messages) addMessage(m.role, m.content, false, m.ts);
+        };
+        historyListEl.appendChild(wrapper);
+      });
+    }
+    
+    el('newChatBtn').onclick = () => {
+      if(messages.length){
+        savedConversations.push(messages.slice());
+        if(savedConversations.length > 200) savedConversations.shift();
+        messages = [];
+        chatEl.innerHTML = '';
+        saveHistory();
+        renderSavedConversations();
+      } else {
+        messages = [];
+        chatEl.innerHTML = '';
+        saveHistory();
+      }
+    };
+    
+    el('clearAllBtn').onclick = () => {
+      if(confirm('Delete ALL saved conversations and current chat?')){
+        messages = [];
+        savedConversations = [];
+        chatEl.innerHTML = '';
+        saveHistory();
+        renderSavedConversations();
+      }
+    };
+    
+    el('exportTxtBtn').onclick = () => {
+      const txt = messages.map(m => `[${new Date(m.ts).toLocaleString()}] ${m.role.toUpperCase()}\n${m.content}\n`).join('\n');
+      download('humany-chat.txt', txt);
+    };
+    
+    el('exportJsonBtn').onclick = () => { download('humany-chat.json', JSON.stringify(messages, null, 2)); };
+    
+    // Topbar mirrors
+    el('newChatBtnTop').onclick = () => el('newChatBtn').click();
+    el('exportTxtBtnTop').onclick = () => el('exportTxtBtn').click();
+    el('exportJsonBtnTop').onclick = () => el('exportJsonBtn').click();
+    
+    el('themeToggleTop').onclick = () => {
+      cfg.theme = cfg.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('humany_theme', cfg.theme);
+      applyThemeFromCfg();
+    };
+    
+    // theme & tts toggles (sidebar switches)
+    themeSwitch.addEventListener('click', () => {
+      cfg.theme = cfg.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('humany_theme', cfg.theme);
+      applyThemeFromCfg();
+    });
+    
+    ttsSwitch.addEventListener('click', () => {
+      cfg.tts = !cfg.tts;
+      localStorage.setItem('humany_tts', JSON.stringify(cfg.tts));
+      ttsSwitch.classList.toggle('on', cfg.tts);
+      ttsSwitch.setAttribute('aria-checked', String(!!cfg.tts));
+    });
+    
+    // initialize switches ARIA and classes
+    themeSwitch.setAttribute('role','switch');
+    ttsSwitch.setAttribute('role','switch');
+    themeSwitch.setAttribute('aria-checked', cfg.theme === 'dark' ? 'true' : 'false');
+    ttsSwitch.setAttribute('aria-checked', cfg.tts ? 'true' : 'false');
+    themeSwitch.classList.toggle('on', cfg.theme === 'dark');
+    ttsSwitch.classList.toggle('on', cfg.tts);
+    
+    // mic buttons
+    el('micStart').onclick = () => startSTT();
+    el('micStop').onclick = () => stopSTT();
+    
+    // sidebar open/close
+    function openSidebar(open){
+      if(open){
+        sidebar.classList.add('open');
+        main.classList.add('shifted');
+        sidebar.setAttribute('aria-hidden','false');
+      } else {
+        sidebar.classList.remove('open');
+        main.classList.remove('shifted');
+        sidebar.setAttribute('aria-hidden','true');
+      }
+    }
+    
+    el('menuBtn').onclick = () => openSidebar(!sidebar.classList.contains('open'));
+    
+    /********************
+     * File download helper
+     ********************/
+    function download(name, text){
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type:'text/plain' }));
+      a.download = name; a.click(); URL.revokeObjectURL(a.href);
+    }
+    
+    /********************
+     * Init
+     ********************/
+    loadHistory();
+    promptEl.focus();
+    
+    // Show PDF.js loading status in console
+    setTimeout(() => {
+      if (pdfLibLoaded) {
+        console.log('✅ PDF.js ready for file uploads');
+      } else if (pdfLibError) {
+        console.warn('❌ PDF.js failed to load:', pdfLibError);
+      } else {
+        console.log('⏳ PDF.js still loading...');
+      }
+    }, 2000);
+    
+  </script>
+</body>
+</html>
